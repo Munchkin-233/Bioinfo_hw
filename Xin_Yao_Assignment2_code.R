@@ -39,13 +39,9 @@ dir.create("outputs", showWarnings = FALSE)
 out_dir <- "outputs"
 
 
-# gds  <- getGEO("GDS2901", destdir = ".")   # downloads and caches GDS2901.soft.gz - paper data 
-# eset <- GDS2eSet(gds, do.log2 = FALSE)     # ExpressionSet: exprs(eset) is probes × samples
-# pData(eset)                                # genotype / agent / time per sample
-# data<-as.matrix(eset)
 
 
-# part II - reproduce on human dataset GSE10072
+# reproduce on human dataset GSE10072
 
 ## ==========1.input data, examine ============
 gse  <- getGEO("GSE10072", destdir = ".")   # downloads and caches GDS2901.soft.gz - choice of data 
@@ -164,6 +160,8 @@ write.csv(ch_table, "outputs/GSE10072_sample_metadata.csv", row.names = TRUE)
 
 # ch_table <- readRDS("outputs/GSE10072_ch_table.rds")
  
+
+
 ## ========= 3. Expression matrices for DiffCoEx ===============
 
 eset_gse <- gse[[1]]  
@@ -396,8 +394,8 @@ stopifnot(identical(colnames(datC1), colnames(datC2)))
 dim(datC1); dim(datC2)
 
 ### ---- 4.2  signed squared Spearman correlations within each condition ----
-beta1 <- 6           # S1: user-defined soft threshold (paper used 6)
-corC1 <- cor(datC1, method = "spearman")        # computed once, not twice
+beta1 <- 6           # S1: user-defined soft threshold 
+corC1 <- cor(datC1, method = "spearman")         
 corC2 <- cor(datC2, method = "spearman")
 AdjMatC1 <- sign(corC1) * corC1^2
 AdjMatC2 <- sign(corC2) * corC2^2
@@ -406,7 +404,7 @@ diag(AdjMatC2) <- 0
 rm(corC1, corC2); collectGarbage()
 
 ### ---- 4.3 adjacency difference -> topological-overlap dissimilarity ----
-dissTOMC1C2 <- TOMdist((abs(AdjMatC1 - AdjMatC2) / 2)^(beta1 / 2))   # S1 line, unchanged
+dissTOMC1C2 <- TOMdist((abs(AdjMatC1 - AdjMatC2) / 2)^(beta1 / 2))   # S1  
 collectGarbage()
 
 ### ---- 4.4 hierarchical clustering + dynamic tree cut ----
@@ -624,9 +622,9 @@ saveRDS(list(dispersionMatrix = dispersionMatrix,
              N_PERM = N_PERM, 
              seed = SPLIT_SEED),
         file.path(out_dir, "GSE10072_5_permutation_raw.rds"))
-sum(lengths(nullDistrib))   # 325 at start of fill-in → 351 when done
+sum(lengths(nullDistrib))    
 
-########-------above is if file does not exist###########------
+########-------above runs if file does not exist###########------
 }
 
 
@@ -659,7 +657,7 @@ plotPermMatrix <- function(mat, n_perm = N_PERM) {
   n <- nrow(mat)
   m <- mat; m[lower.tri(m)] <- NA
   op <- par(mar = c(1, 9, 9, 1)); on.exit(par(op))
-  image(1:n, 1:n, t(m)[, n:1],                        # row 1 at the top, like a printed matrix
+  image(1:n, 1:n, t(m)[, n:1],                        # row 1 at the top , print matrix
         col = c(gray.colors(4, start = 0.15, end = 0.85)),
         breaks = c(-0.5, 0.5, 50, 100, n_perm + 0.5),
         axes = FALSE, xlab = "", ylab = "", asp = 1)
@@ -695,12 +693,12 @@ perm_tab <- data.frame(module1 = rownames(permutationSummary)[row(permutationSum
 perm_tab <- perm_tab[!is.na(perm_tab$n_perm_ge), ]                                           # ** keep the upper triangle only
 perm_tab$type   <- ifelse(perm_tab$module1 == perm_tab$module2, "within", "between")         # ** within-module vs module-to-module
 perm_tab$p_perm <- (perm_tab$n_perm_ge + 1) / (N_PERM + 1)                                   # ** empirical p; +1 avoids p = 0
-perm_tab$padj   <- p.adjust(perm_tab$p_perm, method = "BH")                                  # class script 03: BH across reported tests
+perm_tab$padj   <- p.adjust(perm_tab$p_perm, method = "BH")                                  #  BH-adjusted p across reported tests
 perm_tab <- perm_tab[order(perm_tab$type != "within", perm_tab$p_perm), ]                    # ** within-module rows first, then by p
 write.csv(perm_tab, file.path(out_dir, "GSE10072_5_permutation_results.csv"), row.names = FALSE)
 
 
-capture.output(                                                                              # ** text log I can read
+capture.output(                                                                               
   cat("Permutations:", N_PERM, "  modules:", n_mod, "\n\n"),
   cat("Permutations with dispersion >= observed (upper triangle):\n"),
   print(permutationSummary),
@@ -708,19 +706,19 @@ capture.output(                                                                 
   print(perm_tab[perm_tab$type == "within", ], row.names = FALSE),
   file = file.path(out_dir, "GSE10072_5_log.txt")
 )
-capture.output(sessionInfo(), file = file.path(out_dir, "sessionInfo.txt"))                  # class scripts: save sessionInfo
+capture.output(sessionInfo(), file = file.path(out_dir, "sessionInfo.txt"))      #  save sessionInfo
 
 
 
 # 6. GO enrichment of DiffCoEx modules (hypergeometric ORA, as in class script 02) ---- 
 ### 6.1 Module genes, converted to Ensembl IDs to match the class GO file ----
 mods_df <- read.csv(file.path(out_dir, "GSE10072_4_module_assignment.csv"), stringsAsFactors = FALSE)
-mods_df$entrez <- sub(" ///.*", "", as.character(mods_df$entrez))   # keep first ID if several
+mods_df$entrez <- sub(" ///.*", "", as.character(mods_df$entrez))    
 mods_df <- mods_df[!is.na(mods_df$entrez) & mods_df$entrez != "", ]
 
 #use org.Hs.eg.db to convert Entrez IDs from GPL96 to Ensembl IDs
 mods_df$ensembl <- unname(mapIds(org.Hs.eg.db, keys = mods_df$entrez, column = "ENSEMBL",
-                                 keytype = "ENTREZID", multiVals = "first"))  # first Ensembl ID if several
+                                 keytype = "ENTREZID", multiVals = "first"))   
 mods_df <- mods_df[!is.na(mods_df$ensembl), ]                       # drop genes with no Ensembl match
 
 ### 6.2 GO BP sets and ORA, similar to class script 02 ----
@@ -733,7 +731,7 @@ N <- length(universe) # 5806
 
 ora_sets <- lapply(go$pathways, intersect, y = universe)                  # restrict GO sets to the universe
 ora_sets <- ora_sets[lengths(ora_sets) >= 15L & lengths(ora_sets) <= 500L] # size filter BEFORE testing
-set_size <- lengths(ora_sets)                                             # the "m" in phyper()
+set_size <- lengths(ora_sets)                                             #  
 
 mod_n     <- tapply(mods_df$ensembl, mods_df$module, function(x) length(unique(x)))  # genes per module
 #mod_names <- setdiff(names(sort(mod_n, decreasing = TRUE)), "grey")      # largest module first; grey = unassigned 
@@ -757,7 +755,7 @@ write.csv(ora_all[order(ora_all$module, ora_all$p), ],
 
 
 ### 6.3 Table: top 1(3) terms per module with FDR < 0.05 and at least (3) genes observed
-top_n <- 1
+top_n <- 1  # =3 to print 3 per module
 fmt_fdr <- function(x) ifelse(x < 0.001, "<0.001", sprintf("%.3f", x))
 tab2 <- do.call(rbind, lapply(mod_names, function(m) {
   d <- ora_all[ora_all$module == m & ora_all$fdr < 0.05 & ora_all$observed >= 3, ]
@@ -775,9 +773,12 @@ tab2 <- do.call(rbind, lapply(mod_names, function(m) {
 
 t2_caption <- "Table 2. Functional enrichment of DiffCoEx modules (expected, observed, FDR, false discovery rate)"
 t2_foot <- c("", paste0("Hypergeometric over-representation test of GO biological-process terms (15–500 genes; ",
-                        "course file GO_BP_ensembl.rds) against the ", N, " unique Ensembl genes among the 8,000 analysed probes; ",
+                         N, 
+                        "unique Ensembl genes among the 8,000 analysed probes; ",
                         "n = module genes with an Ensembl ID. FDR by Benjamini–Hochberg within each module. ",
-                        "Top ", top_n, " terms per module shown; full results in GSE10072_6_GO_ORA_all.csv."))
+                        "Top ", top_n, 
+                        "terms per module shown; full results in GSE10072_6_GO_ORA_all.csv.")
+             )
 
 kt2 <- kable(tab2, format = "pipe", align = c("l", "l", "r", "r", "r"), caption = t2_caption, row.names = FALSE)
 kt2
