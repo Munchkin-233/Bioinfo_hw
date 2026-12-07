@@ -1,0 +1,89 @@
+---
+title: "final project"
+output: html_document
+date: "2026-12-05"
+---
+
+prompt:
+**Paper Presentation Assignment (25 points):** Pick two "parent papers" on topics covered in this course and present them together, showing clearly how they connect (for example, a method paper and a later paper that extends or applies it). Your presentation is graded on five parts. **Overview (3 pts):** give a short summary of each paper and explain how the two are related. **Premise and key points (4 pts):** state the motivating question and main contributions of each paper, and **show how the two connect**. **Theory (5 pts):** briefly explain the statistical or computational ideas behind both methods and where they overlap or differ. **Reproduction (10 pts):** recreate the main tables and plots, share working, well-commented code (e.g., R (R statistical programming language) or Python scripts) that runs from start to finish, and explain what your results show and how they compare with the published ones. **Conclusion (3 pts):** finish with a clear take-home message and **propose future research directions** that follow from the two papers.
+
+install 
+BiocManager::install("tradeSeq")
+jijdevtools::install_github("SONGDONGYUAN1994/PseudotimeDE")
+
+```{r}
+library("tradeSeq")
+library("PseudotimeDE")
+```
+
+plan:
+Slingshot pseudotime → tradeSeq and PseudotimeDE gene lists → overlap with each other and with the paper's 121 OMTN genes → the DA1-vs-DA2 branch test.
+
+QC: 
+Subset first. Drop non-neural types (Endo, Peric, Mgl) and unrelated neurons (Gaba, Sert, RN) before running Slingshot.
+
+Root: radial glia and floorplate progenitors (high Sox2, Rfx4, Lmx1a).
+Cell counts: some groups will be small (mNbDA, mDA0, hDA0). The OMTN analysis is restricted to one cell type, which helps keep it clean. Check group sizes with table(colData(sce)$...) once loaded.
+Gene features differ between the human and mouse objects, so match homologous genes before any cross-species comparison.
+
+# load data:
+```{r}
+scRNAseq::LaMannoBrainData("mouse-embryo")
+```
+
+download 
+ BiocManager::install( "scRNAseq")
+
+
+## PseudotimeDE is on GitHub, not Bioconductor
+
+```{r}
+#remotes::install_github("SONGDONGYUAN1994/PseudotimeDE")
+pkgs <- c("scRNAseq", "scran", "scater", "slingshot", "tradeSeq")
+missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
+missing                                   # see what's actually needed
+if (length(missing)) BiocManager::install(missing, update = FALSE)
+
+```
+
+```{r sketch}
+library(scRNAseq); library(SingleCellExperiment); library(scuttle); library(scran)
+sce <- LaMannoBrainData("mouse-embryo")
+names(colData(sce))                       # find the cell-type and time columns
+table(sce$Cell_type)                      # adjust the column name if it differs
+
+keep_types <- c("mNProg","mNbM","mNbDA","mDA0","mDA1","mDA2")
+sce <- sce[, sce$Cell_type %in% keep_types]
+sce <- sce[rowSums(counts(sce) > 0) >= 10, ]   # drop rarely detected genes
+
+sce <- logNormCounts(sce)
+hvg <- getTopHVGs(modelGeneVar(sce), n = 500)
+markers <- intersect(c("Nr4a2","Th","Pbx1","Pitx3","Lmx1a","Ddc",
+                       "Slc6a3","Neurog2","Nhlh1","Igfbpl1"), rownames(sce))
+genes <- union(hvg, markers)
+
+library(scater); set.seed(1)
+sce <- runPCA(sce, subset_row = hvg, ncomponents = 10)
+
+library(slingshot)
+sce <- slingshot(sce, clusterLabels = "Cell_type", reducedDim = "PCA",
+                 start.clus = "mNProg")
+slingLineages(SlingshotDataSet(sce))      # expect two: ...→mDA1 and ...→mDA2
+
+# tradeSeq
+library(tradeSeq)
+fit <- fitGAM(counts(sce)[genes, ],
+              pseudotime  = slingPseudotime(sce, na = FALSE),
+              cellWeights = slingCurveWeights(sce), nknots = 6)
+assoc <- associationTest(fit)
+ends  <- diffEndTest(fit)
+
+```
+
+
+# PseudotimeDE: one lineage at a time (e.g., the lineage ending in mDA1)
+# 1) pseudotime on the full data, 
+# 2) Slingshot rerun on 100 subsamples of 80% of cells,
+# 3) runPseudotimeDE(gene.vec = genes, ori.tbl = ..., sub.tbl = ..., mat = counts, model = "nb", mc.cores = 4)
+
+
